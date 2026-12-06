@@ -1,7 +1,9 @@
 package tower.domain.state;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -14,6 +16,7 @@ public class RoomState {
     private final Set<String> revealedObjectIds = new LinkedHashSet<>();
     private final Set<String> takenObjectIds = new LinkedHashSet<>();
     private final Set<String> neutralizedCreatureIds = new LinkedHashSet<>();
+    private final Set<String> openedContainerIds = new LinkedHashSet<>();
 
     public String objectCondition(String objectId) {
         if (objectId == null) {
@@ -75,5 +78,36 @@ public class RoomState {
             throw new IllegalArgumentException("Creature id is missing");
         }
         neutralizedCreatureIds.add(creatureId);
+    }
+
+    public void markContainerOpened(String objectId) {
+        if (objectId == null || objectId.isBlank()) {
+            throw new IllegalArgumentException("Object id is missing");
+        }
+        openedContainerIds.add(objectId);
+    }
+
+    List<String> neutralizedCreatureIds() {
+        return List.copyOf(neutralizedCreatureIds);
+    }
+
+    List<String> revealedObjectIds() {
+        return List.copyOf(revealedObjectIds);
+    }
+
+    List<String> openedContainerIds() {
+        return List.copyOf(openedContainerIds);
+    }
+
+    List<String> takenObjectIds() {
+        return List.copyOf(takenObjectIds);
+    }
+
+    List<String> summonedSpiritIds() {
+        return List.copyOf(summonedSpiritIds);
+    }
+
+    Map<String, String> objectConditions() {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(objectConditions));
     }
 }

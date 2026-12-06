@@ -160,6 +160,9 @@ public class ActionExecutor {
         if (object != null && object.grantsFlag() != null && !state.hasFlag(object.grantsFlag())
                 && blockedAccess(state, rooms, object.id(), creatures) == null) {
             state.grantFlag(object.grantsFlag());
+            if (container(object)) {
+                state.markContainerOpened(object.id());
+            }
             String name = object.displayName().isBlank() ? object.id() : object.displayName();
             ActionResult opened = ActionResult.succeeded(name + " opens. You find the key.");
             return finish(state, floor, opened, EXAMINE, object.id());
@@ -223,6 +226,9 @@ public class ActionExecutor {
             return ActionResult.rejected("That action is not available.");
         }
         state.grantFlag(object.grantsFlag());
+        if (container(object)) {
+            state.markContainerOpened(object.id());
+        }
         String name = object.displayName().isBlank() ? object.id() : object.displayName();
         ActionResult result = ActionResult.succeeded(name + " opens. You find the key.");
         return finish(state, floor, result, CAST, object.id());
@@ -521,6 +527,10 @@ public class ActionExecutor {
         }
         String message = result.message.isBlank() ? extra : result.message + " " + extra;
         return ActionResult.succeeded(message, changes.toArray(ActionResult.Change[]::new));
+    }
+
+    private static boolean container(ObjectDefinition object) {
+        return "container".equalsIgnoreCase(object.type());
     }
 
     private static boolean exitLocked(GameState state, RoomExit exit) {

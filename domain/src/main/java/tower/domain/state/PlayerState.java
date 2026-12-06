@@ -112,6 +112,14 @@ public class PlayerState {
         return List.copyOf(ids);
     }
 
+    void clear() {
+        knownSpellIds.clear();
+        knownSpiritIds.clear();
+        for (int i = 0; i < equipment.length; i++) {
+            equipment[i] = null;
+        }
+    }
+
     private static final class EquipmentSlot {
         private final String artifactId;
         private final ArtifactEffect effect;

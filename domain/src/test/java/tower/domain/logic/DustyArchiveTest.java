@@ -11,6 +11,7 @@ import tower.domain.data.MasteryMarkDefinition;
 import tower.domain.data.ObjectDefinition;
 import tower.domain.data.RoomDefinition;
 import tower.domain.data.RoomExit;
+import tower.domain.data.SaveData;
 import tower.domain.data.SpellDefinition;
 import tower.domain.data.SpiritDefinition;
 import tower.domain.state.GameState;
@@ -33,6 +34,7 @@ import static tower.domain.action.ActionType.MOVE;
 import static tower.domain.action.ActionType.SUMMON;
 import static tower.domain.action.ActionType.TAKE;
 import static tower.domain.data.ArtifactEffect.FIRE_PROTECTION;
+import static tower.domain.data.SaveData.VERSION;
 import static tower.domain.data.RoomHazard.FIRE;
 import static tower.domain.data.SpellTarget.OBJECT;
 import static tower.domain.data.SpellTarget.ROOM;
@@ -229,6 +231,12 @@ class DustyArchiveTest {
                 state, rooms, GameAction.examine("old_chest", "Examine"), floor, floor, spells, List.of(), List.of(), creatures);
         assertEquals("Старый сундук opens. You find the key.", key.message);
         assertTrue(state.hasFlag("gatekeeper_key_found"));
+        SaveData saved = state.toSaveData();
+        assertEquals(VERSION, saved.version);
+        assertTrue(saved.flags.contains("gatekeeper_key_found"));
+        assertTrue(saved.rooms.stream().anyMatch(room -> "gatekeeper_cell".equals(room.roomId)
+                && room.neutralizedCreatureIds.contains("ash_slug")
+                && room.openedContainerIds.contains("old_chest")));
 
         ActionResult hidden = run(
                 state, rooms, GameAction.move("hidden_cell", "Идти в скрытую келью"), floor, floor, spells, List.of(), List.of(), creatures);

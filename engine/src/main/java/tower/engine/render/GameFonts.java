@@ -15,9 +15,13 @@ public final class GameFonts {
     }
 
     public static BitmapFont create() {
+        return create(18);
+    }
+
+    public static BitmapFont create(int size) {
         var generator = new FreeTypeFontGenerator(Gdx.files.internal("fonts/PTSans-Regular.ttf"));
         var parameter = new FreeTypeFontParameter();
-        parameter.size = 18;
+        parameter.size = size;
         parameter.hinting = Full;
         parameter.minFilter = Linear;
         parameter.magFilter = Linear;
