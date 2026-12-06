@@ -91,6 +91,11 @@ public class TowerGame extends Game {
     @Override
     public void render() {
         if (Gdx.input.isKeyJustPressed(ESCAPE)) {
+            if (getScreen() instanceof GameScreen game && game.closeMenuIfOpen()) {
+                super.render();
+                trackAndSave();
+                return;
+            }
             persist();
             Gdx.app.exit();
             return;

@@ -6,6 +6,7 @@ import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.math.Vector3;
 import tower.domain.action.ActionResult;
 import tower.domain.action.GameAction;
 import tower.domain.data.ArtifactDefinition;
@@ -18,27 +19,24 @@ import tower.domain.data.SpiritDefinition;
 import tower.domain.logic.ActionExecutor;
 import tower.domain.logic.ActionResolver;
 import tower.domain.state.GameState;
+import tower.engine.input.ObjectPicker;
 import tower.engine.render.ActionPanel;
 import tower.engine.render.GameFonts;
 import tower.engine.render.RoomRenderer;
+import tower.engine.ui.ContextMenu;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import static com.badlogic.gdx.Input.Buttons.LEFT;
 import static com.badlogic.gdx.graphics.GL20.GL_COLOR_BUFFER_BIT;
-import static tower.domain.action.ActionType.LOOK;
-import static tower.domain.state.RoomState.LIT;
-import static tower.engine.input.ActionKeys.NONE;
-import static tower.engine.input.ActionKeys.UNAVAILABLE;
-import static tower.engine.input.ActionKeys.modeSwitchPressed;
-import static tower.engine.input.ActionKeys.selectedIndex;
+import static tower.domain.action.ActionType.ASCEND;
+import static tower.domain.action.ActionType.MOVE;
+import static tower.engine.render.ActionPanel.HEIGHT;
 
 public class GameScreen implements Screen {
-
-    private static final GameAction UNAVAILABLE_ACTION =
-            new GameAction("unavailable", LOOK, "unavailable", "Unavailable");
 
     private final Map<String, FloorDefinition> floors;
     private final Map<String, List<RoomDefinition>> roomsByFloor;
@@ -52,12 +50,13 @@ public class GameScreen implements Screen {
     private final ActionExecutor executor = new ActionExecutor();
     private final RoomRenderer roomRenderer = new RoomRenderer();
     private final ActionPanel actionPanel = new ActionPanel();
+    private final ContextMenu menu = new ContextMenu();
     private final OrthographicCamera camera = new OrthographicCamera();
     private final ShapeRenderer shapes = new ShapeRenderer();
     private final SpriteBatch batch = new SpriteBatch();
     private final BitmapFont font = GameFonts.create();
+    private final Vector3 pointer = new Vector3();
     private String message = "";
-    private Mode mode = Mode.ROOM;
 
     public GameScreen(
             GameState state,
@@ -96,23 +95,26 @@ public class GameScreen implements Screen {
 
     @Override
     public void render(float delta) {
+        camera.update();
+        updatePointer();
         applyInput();
-        List<String> lines = lines();
-        String heading = heading();
-        String progress = progress();
+        if (menu.isOpen()) {
+            menu.pointAt(pointer.x, pointer.y);
+        }
         RoomDefinition room = currentRoom();
+        float width = camera.viewportWidth;
+        float height = camera.viewportHeight;
 
         Gdx.gl.glClearColor(0.08f, 0.08f, 0.10f, 1f);
         Gdx.gl.glClear(GL_COLOR_BUFFER_BIT);
 
-        camera.update();
         shapes.setProjectionMatrix(camera.combined);
         batch.setProjectionMatrix(camera.combined);
 
-        float width = camera.viewportWidth;
-        roomRenderer.draw(room, shapes, batch, font, width, camera.viewportHeight, state);
+        roomRenderer.draw(room, shapes, batch, font, width, height, state);
         actionPanel.drawChrome(shapes, width);
-        actionPanel.draw(progress, heading, lines, message, batch, font, width);
+        actionPanel.draw(progress(), message, batch, font, width);
+        menu.draw(shapes, batch, font);
     }
 
     @Override
@@ -143,66 +145,76 @@ public class GameScreen implements Screen {
         font.dispose();
     }
 
+    public boolean closeMenuIfOpen() {
+        if (!menu.isOpen()) {
+            return false;
+        }
+        closeMenu();
+        return true;
+    }
+
+    private void updatePointer() {
+        if (camera.viewportWidth <= 0f || camera.viewportHeight <= 0f) {
+            return;
+        }
+        pointer.set(Gdx.input.getX(), Gdx.input.getY(), 0f);
+        camera.unproject(pointer);
+    }
+
     private void applyInput() {
-        if (modeSwitchPressed()) {
-            switchMode();
+        if (!Gdx.input.isButtonJustPressed(LEFT) || camera.viewportWidth <= 0f || camera.viewportHeight <= 0f) {
             return;
         }
-        switch (mode) {
-            case ROOM -> chooseRoomAction();
-            case SELECT_OBJECT -> chooseObject();
-            case OBJECT_ACTIONS -> chooseObjectAction();
+        if (menu.isOpen()) {
+            if (menu.contains(pointer.x, pointer.y)) {
+                GameAction action = menu.actionAt(pointer.x, pointer.y);
+                if (action != null) {
+                    message = text(run(action));
+                    closeMenu();
+                }
+                return;
+            }
+            closeMenu();
+            return;
+        }
+        if (pointer.y < HEIGHT) {
+            return;
+        }
+        ObjectPicker.Pick pick = ObjectPicker.pick(
+                state.visibleObjects(currentRoom()),
+                pointer.x,
+                pointer.y,
+                camera.viewportWidth,
+                camera.viewportHeight);
+        if (!pick.missed()) {
+            if (pick.object().isDecorative()) {
+                return;
+            }
+            openMenu(actionsFor(pick.object()), pick.object(), pick.box());
+            return;
+        }
+        openMenu(roomActions(), null, null);
+    }
+
+    private void openMenu(List<GameAction> actions, ObjectDefinition object, float[] avoid) {
+        if (actions == null || actions.isEmpty()) {
+            closeMenu();
+            return;
+        }
+        if (object == null) {
+            state.clearSelection();
+        } else {
+            state.selectObject(object.id());
+        }
+        menu.open(actions, pointer.x, pointer.y, avoid, camera.viewportWidth, camera.viewportHeight, font);
+        if (!menu.isOpen()) {
+            state.clearSelection();
         }
     }
 
-    private void switchMode() {
-        switch (mode) {
-            case ROOM -> mode = Mode.SELECT_OBJECT;
-            case SELECT_OBJECT -> mode = Mode.ROOM;
-            case OBJECT_ACTIONS -> leaveObject();
-        }
-    }
-
-    private void chooseRoomAction() {
-        List<GameAction> actions = resolver.availableActions(state, rooms(), spirits, floor());
-        int index = selectedIndex(actions.size());
-        if (index == NONE) {
-            return;
-        }
-        GameAction action = index == UNAVAILABLE ? UNAVAILABLE_ACTION : actions.get(index);
-        message = text(run(action));
-    }
-
-    private void chooseObject() {
-        List<ObjectDefinition> objects = selectableObjects();
-        int index = selectedIndex(objects.size());
-        if (index == NONE) {
-            return;
-        }
-        if (index == UNAVAILABLE) {
-            message = text(run(UNAVAILABLE_ACTION));
-            return;
-        }
-        state.selectObject(objects.get(index).id());
-        mode = Mode.OBJECT_ACTIONS;
-    }
-
-    private void chooseObjectAction() {
-        List<GameAction> actions = objectActions();
-        int index = selectedIndex(actions.size());
-        if (index == NONE) {
-            return;
-        }
-        GameAction action = index == UNAVAILABLE ? UNAVAILABLE_ACTION : actions.get(index);
-        message = text(run(action));
-        if (index != UNAVAILABLE) {
-            leaveObject();
-        }
-    }
-
-    private void leaveObject() {
+    private void closeMenu() {
+        menu.close();
         state.clearSelection();
-        mode = Mode.ROOM;
     }
 
     private ActionResult run(GameAction action) {
@@ -213,81 +225,22 @@ public class GameScreen implements Screen {
         return result.message == null ? "" : result.message;
     }
 
-    private List<String> lines() {
-        return switch (mode) {
-            case ROOM -> labels(resolver.availableActions(state, rooms(), spirits, floor()));
-            case SELECT_OBJECT -> objectLabels(selectableObjects());
-            case OBJECT_ACTIONS -> labels(objectActions());
-        };
-    }
-
-    private String heading() {
-        return switch (mode) {
-            case ROOM -> "Tab: choose an object";
-            case SELECT_OBJECT -> "Choose an object. Tab: room";
-            case OBJECT_ACTIONS -> selectedName() + ". Tab: room";
-        };
-    }
-
-    private List<GameAction> objectActions() {
-        return resolver.availableActions(state, rooms(), state.selectedObjectId(), spells, creatures);
-    }
-
-    private String selectedName() {
-        String selectedId = state.selectedObjectId();
-        for (ObjectDefinition object : selectableObjects()) {
-            if (object.id().equals(selectedId)) {
-                return objectName(object);
+    private List<GameAction> actionsFor(ObjectDefinition object) {
+        var actions = new ArrayList<>(resolver.availableActions(state, rooms(), object.id(), spells, creatures));
+        String transition = object.transition();
+        if (transition == null) {
+            return actions;
+        }
+        for (GameAction action : roomActions()) {
+            if (transition.equals(action.target) && (action.type == MOVE || action.type == ASCEND)) {
+                actions.add(action);
             }
         }
-        if (selectedId == null || selectedId.isBlank()) {
-            return "Object";
-        }
-        return selectedId;
+        return actions;
     }
 
-    private static List<String> labels(List<GameAction> actions) {
-        var lines = new ArrayList<String>();
-        for (GameAction action : actions) {
-            lines.add(action.label);
-        }
-        return lines;
-    }
-
-    private List<String> objectLabels(List<ObjectDefinition> objects) {
-        var lines = new ArrayList<String>();
-        for (ObjectDefinition object : objects) {
-            lines.add(objectName(object));
-        }
-        return lines;
-    }
-
-    private String objectName(ObjectDefinition object) {
-        String name = object.displayName();
-        if (name.isBlank()) {
-            name = object.id();
-        }
-        if (LIT.equals(state.objectCondition(object.id()))) {
-            return name + " (lit)";
-        }
-        return name;
-    }
-
-    private List<ObjectDefinition> selectableObjects() {
-        var selectable = new ArrayList<ObjectDefinition>();
-        for (ObjectDefinition object : state.visibleObjects(currentRoom())) {
-            if (object.isInteractive()) {
-                selectable.add(object);
-            }
-        }
-        selectable.sort((left, right) -> {
-            int byY = Float.compare(left.posY(), right.posY());
-            if (byY != 0) {
-                return byY;
-            }
-            return Float.compare(left.posX(), right.posX());
-        });
-        return selectable;
+    private List<GameAction> roomActions() {
+        return resolver.availableActions(state, rooms(), spirits, floor());
     }
 
     private String progress() {
@@ -319,11 +272,5 @@ public class GameScreen implements Screen {
             }
         }
         return RoomDefinition.createNonExistingRoom();
-    }
-
-    private enum Mode {
-        ROOM,
-        SELECT_OBJECT,
-        OBJECT_ACTIONS
     }
 }

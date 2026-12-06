@@ -71,7 +71,7 @@ public class RoomRenderer {
             if (sprites.textureFor(object, state) != null) {
                 continue;
             }
-            float[] box = pixelBox(object, roomX, roomY, roomWidth, roomHeight);
+            float[] box = RoomLayout.objectBox(object, screenWidth, screenHeight);
             shapes.setColor(lit(object, state) ? LIT_COLOR : OBJECT_COLORS[i % OBJECT_COLORS.length]);
             shapes.rect(box[0], box[1], box[2], box[3]);
         }
@@ -89,7 +89,7 @@ public class RoomRenderer {
             if (texture == null) {
                 continue;
             }
-            float[] box = pixelBox(object, roomX, roomY, roomWidth, roomHeight);
+            float[] box = RoomLayout.objectBox(object, screenWidth, screenHeight);
             drawSprite(batch, texture, box[0], box[1], box[2], box[3]);
         }
         if (player != null) {
@@ -122,15 +122,6 @@ public class RoomRenderer {
         var sorted = new ArrayList<>(objects);
         sorted.sort(Comparator.comparingInt(ObjectDefinition::z));
         return sorted;
-    }
-
-    private static float[] pixelBox(
-            ObjectDefinition object, float roomX, float roomY, float roomWidth, float roomHeight) {
-        float width = object.width() * roomWidth;
-        float height = object.height() * roomHeight;
-        float centerX = roomX + object.posX() * roomWidth;
-        float centerY = roomY + roomHeight - object.posY() * roomHeight;
-        return new float[] {centerX - width / 2f, centerY - height / 2f, width, height};
     }
 
     private static void drawBackground(
